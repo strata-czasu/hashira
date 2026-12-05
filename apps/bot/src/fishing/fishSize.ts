@@ -51,11 +51,8 @@ export const sizeAtZ = ({ min, max }: SizeRange, z: number) => {
   return median * Math.exp(sigma * z);
 };
 
-export const rollCatch = <F extends FishTableEntry>(
-  fish: F,
-  random: () => number = Math.random,
-): FishCatch<F> => {
-  const roll = sampleStandardNormal(random);
+/** Rebuilds a catch from its stored roll, using the fish's current size range */
+export const catchFromRoll = <F extends FishTableEntry>(fish: F, roll: number): FishCatch<F> => {
   const percentile = normalCdf(roll);
 
   return {
@@ -66,3 +63,8 @@ export const rollCatch = <F extends FishTableEntry>(
     score: Math.round(fish.score.min + (fish.score.max - fish.score.min) * percentile),
   };
 };
+
+export const rollCatch = <F extends FishTableEntry>(
+  fish: F,
+  random: () => number = Math.random,
+): FishCatch<F> => catchFromRoll(fish, sampleStandardNormal(random));

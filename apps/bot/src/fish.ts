@@ -14,6 +14,7 @@ import { Hashira } from "@hashira/core";
 import type { ExtendedPrismaClient } from "@hashira/db";
 
 import { base } from "./base";
+import { saveCatch } from "./fishing/fishCatchService";
 import { formatCatchMessage, formatForcedCatchMessage } from "./fishing/fishMessages";
 import { rollCatch } from "./fishing/fishSize";
 import { FISH_TABLE, getFishById } from "./fishing/fishTable";
@@ -65,15 +66,7 @@ export const fish = new Hashira({ name: "fish" })
 
         const fishCatch = rollCatch(weightedRandom(FISH_TABLE, (fish) => fish.weight));
 
-        await prisma.fishCatch.create({
-          data: {
-            userId: itx.user.id,
-            guildId: itx.guildId,
-            fishId: fishCatch.fish.id,
-            roll: fishCatch.roll,
-            score: fishCatch.score,
-          },
-        });
+        const feedback = await saveCatch(prisma, itx.guildId, itx.user.id, fishCatch);
 
         const reminderButton = new ButtonBuilder()
           .setCustomId("fish_reminder")
@@ -83,8 +76,10 @@ export const fish = new Hashira({ name: "fish" })
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(reminderButton);
 
         const response = await itx.editReply({
-          content: formatCatchMessage(fishCatch),
+          content: formatCatchMessage(fishCatch, feedback),
           components: [row],
+          // The previous record holder is named, not pinged
+          allowedMentions: { parse: [] },
         });
 
         const clickInfo = await waitForButtonClick(
@@ -142,7 +137,7 @@ export const fish = new Hashira({ name: "fish" })
               .setRequired(true)
               .addChoices(
                 ...FISH_TABLE.map((fish) => ({
-                  name: `${fish.id}: ${fish.name}`,
+                  name: `${fish.id}: ${fish.name.nominative}`,
                   value: fish.id,
                 })),
               ),

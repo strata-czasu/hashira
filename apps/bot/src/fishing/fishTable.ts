@@ -1,13 +1,28 @@
 import type { SizeRange } from "./fishSize";
 
+type FishName = {
+  /** Shown in /ranking, "{nominative} — 19,0 kg" */
+  readonly nominative: string;
+  /** Shown when caught, "Wyławiasz {accusative}" */
+  readonly accusative: string;
+};
+
+/** Emoji names read the same in every case */
+const emojiName = (emoji: string): FishName => ({ nominative: emoji, accusative: emoji });
+
 type FishSpec = {
-  /** Accusative form, used as "Wyławiasz {name}" */
-  readonly name: string;
+  readonly name: FishName;
   /** Hidden ranking score, from the smallest to the biggest catch */
   readonly score: { readonly min: number; readonly max: number };
   readonly weight: number;
+  /** Junk never counts for records or trophies */
+  readonly rarity: FishRarity;
+  /** Seasonal records give no trophy points, so they cannot be held all year */
+  readonly seasonal?: boolean;
   readonly size: SizeRange;
 };
+
+export type FishRarity = "junk" | "common" | "rare" | "legendary";
 
 const lizardFish = "<:ryboszczurka1:1393271454547710223><:ryboszczurka2:1393271478111309834>";
 const catFish = "<:kotoryba1:1370101554425630821><:kotoryba2:1370109036279894108>";
@@ -24,111 +39,132 @@ const eel = eelTail + eelBody + eelHead;
 // Sorted by the average score. Sizes are typical ranges (95% of catches), not caps.
 const FISH = {
   wonsz: {
-    name: "wonsza żecznego",
+    name: { nominative: "wonsz żeczny", accusative: "wonsza żecznego" },
     score: { min: -130, max: -70 },
     weight: 1,
+    rarity: "junk",
     size: { min: 60, max: 180, unit: "cm" },
   },
   ryboszczurka: {
-    name: lizardFish,
+    name: emojiName(lizardFish),
     score: { min: -30, max: -10 },
     weight: 1,
+    rarity: "junk",
     size: { min: 400, max: 2_500, unit: "g" },
   },
   but: {
-    name: "buta",
+    name: { nominative: "but", accusative: "buta" },
     score: { min: 1, max: 1 },
     weight: 1,
+    rarity: "junk",
     size: { min: 36, max: 47, unit: "shoe" },
   },
   karas: {
-    name: "karasia",
+    name: { nominative: "karaś", accusative: "karasia" },
     score: { min: 30, max: 60 },
     weight: 34,
+    rarity: "common",
     size: { min: 150, max: 1_200, unit: "g" },
   },
   "karas-halloween": {
-    name: halloweenCarp,
+    name: emojiName(halloweenCarp),
     score: { min: 10, max: 90 },
     weight: 0,
+    rarity: "common",
+    seasonal: true,
     size: { min: 1_000, max: 6_000, unit: "g" },
   },
   "karp-wigilijny": {
-    name: xmasCarp,
+    name: emojiName(xmasCarp),
     score: { min: 10, max: 90 },
     weight: 0,
+    rarity: "common",
+    seasonal: true,
     size: { min: 1_000, max: 6_000, unit: "g" },
   },
   sledz: {
-    name: "śledzia",
+    name: { nominative: "śledź", accusative: "śledzia" },
     score: { min: 50, max: 80 },
     weight: 18,
+    rarity: "common",
     size: { min: 100, max: 400, unit: "g" },
   },
   dorsz: {
-    name: "dorsza",
+    name: { nominative: "dorsz", accusative: "dorsza" },
     score: { min: 60, max: 90 },
     weight: 15,
+    rarity: "common",
     size: { min: 1_500, max: 12_000, unit: "g" },
   },
   pstrag: {
-    name: "pstrąga",
+    name: { nominative: "pstrąg", accusative: "pstrąga" },
     score: { min: 80, max: 110 },
     weight: 10,
+    rarity: "common",
     size: { min: 300, max: 3_000, unit: "g" },
   },
   szczupak: {
-    name: "szczupaka :crown:",
+    name: { nominative: "szczupak :crown:", accusative: "szczupaka :crown:" },
     score: { min: 90, max: 110 },
     weight: 10,
+    rarity: "common",
     size: { min: 1_000, max: 8_000, unit: "g" },
   },
   sum: {
-    name: "suma",
+    name: { nominative: "sum", accusative: "suma" },
     score: { min: 110, max: 130 },
     weight: 10,
+    rarity: "common",
     size: { min: 8_000, max: 45_000, unit: "g" },
   },
   rekin: {
-    name: "rekina",
+    name: { nominative: "rekin", accusative: "rekina" },
     score: { min: 150, max: 180 },
     weight: 2,
+    rarity: "rare",
     size: { min: 20_000, max: 250_000, unit: "g" },
   },
   choinka: {
-    name: xmasFish,
+    name: emojiName(xmasFish),
     score: { min: 120, max: 220 },
     weight: 0,
+    rarity: "rare",
+    seasonal: true,
     size: { min: 500, max: 3_000, unit: "g" },
   },
   kotoryba: {
-    name: catFish,
+    name: emojiName(catFish),
     score: { min: 200, max: 254 },
     weight: 1,
+    rarity: "legendary",
     size: { min: 2_000, max: 8_000, unit: "g" },
   },
   wegorz: {
-    name: eel,
+    name: emojiName(eel),
     score: { min: 200, max: 300 },
     weight: 1,
+    rarity: "legendary",
     size: { min: 50, max: 150, unit: "cm" },
   },
   halibut: {
-    name: "halibuta",
+    name: { nominative: "halibut", accusative: "halibuta" },
     score: { min: 270, max: 330 },
     weight: 1,
+    rarity: "legendary",
     size: { min: 5_000, max: 100_000, unit: "g" },
   },
   "zlota-rybka": {
-    name: goldFish,
+    name: emojiName(goldFish),
     score: { min: 430, max: 777 },
     weight: 1,
+    rarity: "legendary",
     size: { min: 20, max: 300, unit: "g" },
   },
   "bombardiro-crocodilo": {
-    name: "bombardiro crocodilo",
+    name: { nominative: "bombardiro crocodilo", accusative: "bombardiro crocodilo" },
     score: { min: 900, max: 1100 },
     weight: 1,
+    rarity: "legendary",
     size: { min: 500_000, max: 3_000_000, unit: "g" },
   },
 } satisfies Record<string, FishSpec>;

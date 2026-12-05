@@ -7,6 +7,14 @@ import { DatabasePaginator, Prisma } from "@hashira/db";
 import { type PaginatorItem, PaginatorOrder } from "@hashira/paginate";
 
 import { base } from "./base";
+import { FISH_PERIOD_LABELS, FISH_RANKING_TITLES } from "./fishing/fishMessages";
+import {
+  FISH_PERIODS,
+  FISH_RANKING_VIEWS,
+  isFishPeriod,
+  isFishRankingView,
+} from "./fishing/fishPeriod";
+import { showFishRanking } from "./fishing/fishRanking";
 import { getChannelVoiceActivity } from "./userActivity/util";
 import { parseDate } from "./util/dateParsing";
 import { durationToSeconds, formatDuration, secondsToDuration } from "./util/duration";
@@ -442,91 +450,34 @@ export const ranking = new Hashira({ name: "ranking" }).use(base).group("ranking
     .addCommand("wędka", (command) =>
       command
         .setDescription("Ranking wędkarzy")
-        .addString("od", (period) =>
-          period.setDescription("Początek danych, np. 2025-01").setRequired(false),
+        .addString("widok", (option) =>
+          option
+            .setDescription("Co pokazać (domyślnie najlepsze okazy)")
+            .setRequired(false)
+            .addChoices(
+              ...FISH_RANKING_VIEWS.map((view) => ({
+                name: FISH_RANKING_TITLES[view],
+                value: view,
+              })),
+            ),
         )
-        .addString("do", (period) =>
-          period
-            .setDescription("Koniec danych, np. 2025-01-15 (domyślnie koniec miesiąca)")
-            .setRequired(false),
+        .addString("okres", (option) =>
+          option
+            .setDescription("Okres dla okazów i połowów (domyślnie ten tydzień)")
+            .setRequired(false)
+            .addChoices(
+              ...FISH_PERIODS.map((period) => ({
+                name: FISH_PERIOD_LABELS[period],
+                value: period,
+              })),
+            ),
         )
-        .handle(async ({ prisma }, { od: rawStart, do: rawEnd }, itx) => {
+        .handle(async ({ prisma }, { widok, okres }, itx) => {
           if (!itx.inCachedGuild()) return;
 
-          // No start specified, but end is specified
-          if (!rawStart && rawEnd) {
-            return await errorFollowUp(itx, "Nie podano początku okresu");
-          }
-
-          let period: [Date, Date] | null = null;
-
-          // Start is not null, end is optional
-          if (rawStart) {
-            period = await parseTimeRange(rawStart, rawEnd, async (message) =>
-              errorFollowUp(itx, message),
-            );
-            if (!period) return;
-          }
-
-          // Don't filter by start/end date by default if at least start date wasn't provided
-
-          const where: Prisma.TransactionWhereInput = {
-            wallet: { guildId: itx.guild.id },
-            reason: { startsWith: "Łowienie" },
-            transactionType: "add",
-            entryType: "credit",
-            ...(period ? { createdAt: { gte: period[0], lte: period[1] } } : {}),
-          };
-          const paginate = new DatabasePaginator(
-            (props, ordering) =>
-              prisma.transaction.groupBy({
-                ...props,
-                by: "walletId",
-                where,
-                _count: true,
-                _sum: { amount: true },
-                orderBy: [{ _sum: { amount: ordering } }, { walletId: ordering }],
-              }),
-            async () => {
-              const count = await prisma.transaction.groupBy({
-                by: "walletId",
-                where,
-              });
-              return count.length;
-            },
-            { pageSize: 30, defaultOrder: PaginatorOrder.DESC },
-          );
-
-          const wallets = await prisma.wallet.findMany({
-            where: { guildId: itx.guild.id },
-            select: { id: true, userId: true },
-          });
-          const walletToUserId = new Map<number, string>(
-            wallets.map((wallet) => [wallet.id, wallet.userId]),
-          );
-
-          const formatEntry = (item: PaginatorItem<typeof paginate>, idx: number) => {
-            const amountSum = item._sum.amount ?? 0;
-            const userId = walletToUserId.get(item.walletId);
-            return (
-              `${idx}\\.` +
-              ` <@${userId}> - ${amountSum.toLocaleString("pl-PL")} ${pluralizers.points(amountSum)} ` +
-              `[${item._count} :fishing_pole_and_fish:]`
-            );
-          };
-
-          const footerParts = [`Razem: ${await prisma.transaction.count({ where })}`];
-          if (period) {
-            footerParts.push(formatTimeRange(...period));
-          }
-          const paginator = new PaginatedView(
-            paginate,
-            "Ranking wędkarzy",
-            formatEntry,
-            true,
-            footerParts.join(" | "),
-          );
-          await paginator.render(itx);
+          const view = widok && isFishRankingView(widok) ? widok : "okazy";
+          const period = okres && isFishPeriod(okres) ? okres : "tydzien";
+          await showFishRanking(prisma, itx, view, period);
         }),
     ),
 );
