@@ -9,14 +9,14 @@ import {
   TimestampStyles,
   time,
 } from "discord.js";
-import { randomInt } from "es-toolkit";
 
 import { Hashira } from "@hashira/core";
 import type { ExtendedPrismaClient } from "@hashira/db";
 
 import { base } from "./base";
-import { addBalance } from "./economy/managers/transferManager";
-import { formatBalance, getRequiredGuildDefaultCurrency } from "./economy/util";
+import { formatCatchMessage, formatForcedCatchMessage } from "./fishing/fishMessages";
+import { rollCatch } from "./fishing/fishSize";
+import { FISH_TABLE, getFishById } from "./fishing/fishTable";
 import { ensureUserExists } from "./util/ensureUsersExist";
 import { errorFollowUp } from "./util/errorFollowUp";
 import { waitForButtonClick } from "./util/singleUseButton";
@@ -38,74 +38,6 @@ export const checkIfCanFish = async (
 
   return [canFish, nextFishing];
 };
-
-export type ItemRoll = { id: number; name: string; amount: number };
-
-export type ItemTableEntry = {
-  readonly id: number;
-  readonly name: string;
-  readonly minAmount: number;
-  readonly maxAmount: number;
-  readonly weight: number;
-};
-
-export const getItemById = (table: readonly ItemTableEntry[], id: number): ItemRoll | null => {
-  const item = table.find((entry) => entry.id === id);
-  if (!item) return null;
-
-  const amount = randomInt(item.minAmount, item.maxAmount + 1);
-  const name = id === 18 ? makeEel(item.minAmount, item.maxAmount, amount) : item.name;
-
-  return {
-    id: item.id,
-    name,
-    amount,
-  };
-};
-
-export const getRandomItem = <T extends readonly [ItemTableEntry, ...ItemTableEntry[]]>(table: T) =>
-  weightedRandom(table, (item) => item.weight);
-
-const eelTail = "<:we:1496502297331503225>";
-const eelBody = "<:go:1496502347579265055>";
-const eelHead = "<:rz:1496502359197749268>";
-const makeEel = (minAmount: number, maxAmount: number, amount: number) => {
-  // Scale min-max to 1-10 based on the amount
-  const ratio = (amount - minAmount) / (maxAmount - minAmount);
-  const length = Math.floor(Math.max(1, Math.min(10, ratio * 10)));
-
-  return eelTail + eelBody.repeat(length) + eelHead;
-};
-
-const lizardFish = "<:ryboszczurka1:1393271454547710223><:ryboszczurka2:1393271478111309834>";
-const catFish = "<:kotoryba1:1370101554425630821><:kotoryba2:1370109036279894108>";
-const halloweenCarp = "<:jpipbpipny:1431461464635342979><:karas:1431461466132840518>";
-const xmasCarp = "<:wigilijny:1445359371549802556><:karp:1445359373307347014>";
-const xmasFish = "<:cho:1446663458501296191><:inka:1446663528285999254>";
-const goldFish = "<:zlota:1495530142771187945><:rybka:1495530154015981568>";
-const eel = eelTail + eelBody + eelHead;
-
-// Sorted by the average value
-export const FISH_TABLE = [
-  { id: 10, name: "wonsza żecznego", minAmount: -130, maxAmount: -70, weight: 1 },
-  { id: 12, name: lizardFish, minAmount: -30, maxAmount: -10, weight: 1 },
-  { id: 1, name: "buta", minAmount: 1, maxAmount: 1, weight: 1 },
-  { id: 2, name: "karasia", minAmount: 30, maxAmount: 60, weight: 34 },
-  { id: 14, name: halloweenCarp, minAmount: 10, maxAmount: 90, weight: 0 },
-  { id: 15, name: xmasCarp, minAmount: 10, maxAmount: 90, weight: 0 },
-  { id: 3, name: "śledzia", minAmount: 50, maxAmount: 80, weight: 18 },
-  { id: 4, name: "dorsza", minAmount: 60, maxAmount: 90, weight: 15 },
-  { id: 5, name: "pstrąga", minAmount: 80, maxAmount: 110, weight: 10 },
-  { id: 6, name: "szczupaka :crown:", minAmount: 90, maxAmount: 110, weight: 10 },
-  { id: 7, name: "suma", minAmount: 110, maxAmount: 130, weight: 10 },
-  { id: 8, name: "rekina", minAmount: 150, maxAmount: 180, weight: 2 },
-  { id: 16, name: xmasFish, minAmount: 120, maxAmount: 220, weight: 0 },
-  { id: 11, name: catFish, minAmount: 200, maxAmount: 254, weight: 1 },
-  { id: 18, name: eel, minAmount: 200, maxAmount: 300, weight: 1 },
-  { id: 13, name: "halibuta", minAmount: 270, maxAmount: 330, weight: 1 },
-  { id: 17, name: goldFish, minAmount: 430, maxAmount: 777, weight: 1 },
-  { id: 9, name: "bombardiro crocodilo", minAmount: 900, maxAmount: 1100, weight: 1 },
-] as const;
 
 export const fish = new Hashira({ name: "fish" })
   .use(base)
@@ -131,26 +63,11 @@ export const fish = new Hashira({ name: "fish" })
           return;
         }
 
-        const { id } = getRandomItem(FISH_TABLE);
-        // This is guaranteed to find a fish
-        const { name, amount } = getItemById(FISH_TABLE, id)!;
-        const currency = await getRequiredGuildDefaultCurrency(prisma, itx.guildId);
-
-        // TEMPORARILY DISABLED: fishing no longer awards balance.
-        // await addBalance({
-        //   prisma,
-        //   currencyId: currency.id,
-        //   reason: `Łowienie ${id}`,
-        //   guildId: itx.guildId,
-        //   toUserId: itx.user.id,
-        //   amount,
-        // });
+        const fishCatch = rollCatch(weightedRandom(FISH_TABLE, (fish) => fish.weight));
 
         await prisma.lastFishing.create({
           data: { userId: itx.user.id, guildId: itx.guildId },
         });
-
-        const balance = formatBalance(amount, currency.symbol);
 
         const reminderButton = new ButtonBuilder()
           .setCustomId("fish_reminder")
@@ -160,7 +77,7 @@ export const fish = new Hashira({ name: "fish" })
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(reminderButton);
 
         const response = await itx.editReply({
-          content: `Wyławiasz ${name} wartego ${balance}`,
+          content: formatCatchMessage(fishCatch),
           components: [row],
         });
 
@@ -213,7 +130,7 @@ export const fish = new Hashira({ name: "fish" })
           .addUser("user", (option) =>
             option.setDescription("Użytkownik który ma złowić rybę").setRequired(true),
           )
-          .addInteger("fish-id", (option) =>
+          .addString("fish-id", (option) =>
             option
               .setDescription("ID ryby do złowienia")
               .setRequired(true)
@@ -229,26 +146,14 @@ export const fish = new Hashira({ name: "fish" })
 
             await ensureUserExists(prisma, user);
 
-            const fish = getItemById(FISH_TABLE, fishId);
+            const fish = getFishById(fishId);
 
             if (!fish) {
               return errorFollowUp(itx, "Błąd: Nie znaleziono ryby o tym ID");
             }
-            const currency = await getRequiredGuildDefaultCurrency(prisma, itx.guildId);
-
-            await addBalance({
-              prisma,
-              currencyId: currency.id,
-              reason: `Admin force fish ${fish.id}`,
-              guildId: itx.guildId,
-              toUserId: user.id,
-              amount: fish.amount,
-            });
-
-            const balance = formatBalance(fish.amount, currency.symbol);
 
             await itx.reply({
-              content: `${user} został zmuszony do złowienia ${fish.name} wartego ${balance}`,
+              content: formatForcedCatchMessage(user.toString(), rollCatch(fish)),
               flags: "Ephemeral",
             });
           }),
