@@ -27,7 +27,7 @@ export const checkIfCanFish = async (
   userId: string,
   guildId: string,
 ): Promise<[boolean, Date]> => {
-  const fishing = await prisma.lastFishing.findFirst({
+  const fishing = await prisma.fishCatch.findFirst({
     where: { userId, guildId },
     orderBy: { timestamp: "desc" },
   });
@@ -65,8 +65,14 @@ export const fish = new Hashira({ name: "fish" })
 
         const fishCatch = rollCatch(weightedRandom(FISH_TABLE, (fish) => fish.weight));
 
-        await prisma.lastFishing.create({
-          data: { userId: itx.user.id, guildId: itx.guildId },
+        await prisma.fishCatch.create({
+          data: {
+            userId: itx.user.id,
+            guildId: itx.guildId,
+            fishId: fishCatch.fish.id,
+            roll: fishCatch.roll,
+            score: fishCatch.score,
+          },
         });
 
         const reminderButton = new ButtonBuilder()
