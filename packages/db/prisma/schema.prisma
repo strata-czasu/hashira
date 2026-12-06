@@ -53,13 +53,25 @@ model DailyRepRedeem {
   user      User     @relation(fields: [userId], references: [id])
 }
 
-model LastFishing {
+/// One /wedka catch since catches started being recorded; older history was not kept.
+/// The latest one per user also drives the fishing cooldown.
+model FishCatch {
   id        Int      @id @default(autoincrement())
   guildId   String
   userId    String
   timestamp DateTime @default(now())
+  /// FISH_TABLE id
+  fishId    String
+  /// Standard normal size roll; size and percentile are derived from it
+  roll      Float
+  /// Hidden cross-species ranking score
+  score     Int
   guild     Guild    @relation(fields: [guildId], references: [id])
   user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, guildId, timestamp])
+  @@index([guildId, fishId, roll])
+  @@index([guildId, timestamp])
 }
 
 model EmojiUsage {
@@ -93,7 +105,7 @@ model Guild {
   stickyMessages         StickyMessage[]
   channelRestrictions    ChannelRestriction[]
   voiceSessions          VoiceSession[]
-  lastFishings           LastFishing[]
+  fishCatches            FishCatch[]
   giveaways              Giveaway[]
   items                  Item[]
   moderatorLeaves        ModeratorLeave[]
@@ -184,7 +196,7 @@ model User {
   displayedProfileBadges             DisplayedProfileBadge[]
   displayedProfileAchievements       DisplayedProfileAchievement[]
   easter2025TeamMember               Easter2025TeamMember[]
-  lastFishings                       LastFishing[]
+  fishCatches                        FishCatch[]
   nicknameChanges                    NicknameChange[]
   givenChannelRestrictions           ChannelRestriction[]               @relation("moderator")
   receivedChannelRestrictions        ChannelRestriction[]               @relation("user")

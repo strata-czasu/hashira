@@ -15,6 +15,8 @@ export type SizeRange = {
 
 export type FishCatch<F extends FishTableEntry = FishTableEntry> = {
   readonly fish: F;
+  /** Standard normal roll that size and percentile derive from */
+  readonly roll: number;
   readonly size: number;
   /** Where this catch falls among all catches of the same fish, 0–1. */
   readonly percentile: number;
@@ -53,12 +55,13 @@ export const rollCatch = <F extends FishTableEntry>(
   fish: F,
   random: () => number = Math.random,
 ): FishCatch<F> => {
-  const z = sampleStandardNormal(random);
-  const percentile = normalCdf(z);
+  const roll = sampleStandardNormal(random);
+  const percentile = normalCdf(roll);
 
   return {
     fish,
-    size: sizeAtZ(fish.size, z),
+    roll,
+    size: sizeAtZ(fish.size, roll),
     percentile,
     score: Math.round(fish.score.min + (fish.score.max - fish.score.min) * percentile),
   };
