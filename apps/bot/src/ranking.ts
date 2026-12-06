@@ -447,7 +447,7 @@ export const ranking = new Hashira({ name: "ranking" }).use(base).group("ranking
         }),
     )
 
-    .addCommand("wędka", (command) =>
+    .addCommand("wedka", (command) =>
       command
         .setDescription("Ranking wędkarzy")
         .addString("widok", (option) =>
