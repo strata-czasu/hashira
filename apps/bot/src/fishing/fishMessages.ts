@@ -24,6 +24,16 @@ export const formatSize = (size: number, unit: SizeUnit) => {
 
 const sizeText = (fishCatch: FishCatch) => formatSize(fishCatch.size, fishCatch.fish.size.unit);
 
+/** For old times' sake: these fishers still see their catches priced like the old payouts */
+const MONEY_FISHERS = new Set(["352749523962953729"]);
+
+const moneyText = (fishCatch: FishCatch) => `${fishCatch.score} $`;
+
+/** How a catch's size is shown to the given fisher */
+const amountTextFor = (userId: string) => (MONEY_FISHERS.has(userId) ? moneyText : sizeText);
+
+type AmountText = (fishCatch: FishCatch) => string;
+
 /** Bold, so the fish stands out from the rest of the message */
 const caughtName = (fishCatch: FishCatch) => bold(fishCatch.fish.name.accusative);
 
@@ -50,28 +60,31 @@ const makeEel = (fishCatch: FishCatch) => {
   return eelTail + eelBody.repeat(length) + eelHead;
 };
 
-const defaultCatchMessage = (fishCatch: FishCatch) =>
-  `Wyławiasz ${caughtName(fishCatch)} — ${sizeText(fishCatch)}!`;
+const defaultCatchMessage = (fishCatch: FishCatch, amount: string) =>
+  `Wyławiasz ${caughtName(fishCatch)} — ${amount}!`;
 
-type CatchMessage = (fishCatch: FishCatch) => string;
+type CatchMessage = (fishCatch: FishCatch, amount: string) => string;
 
 const CATCH_MESSAGES: Partial<Record<FishId, CatchMessage>> = {
-  but: (fishCatch) => `Wyławiasz ${caughtName(fishCatch)}. Rozmiar ${sizeText(fishCatch)}.`,
-  wonsz: (fishCatch) =>
-    `Wyławiasz ${caughtName(fishCatch)} (${sizeText(fishCatch)}). Jest niebezpieczny, tudududu tududuu, jak Cię chapnął, tudududu tududuu...`,
-  wegorz: (fishCatch) => `Wyławiasz ${bold(makeEel(fishCatch))} — ${sizeText(fishCatch)}!`,
+  but: (fishCatch, amount) => `Wyławiasz ${caughtName(fishCatch)}. Rozmiar ${amount}.`,
+  wonsz: (fishCatch, amount) =>
+    `Wyławiasz ${caughtName(fishCatch)} (${amount}). Jest niebezpieczny, tudududu tududuu, jak Cię chapnął, tudududu tududuu...`,
+  wegorz: (fishCatch, amount) => `Wyławiasz ${bold(makeEel(fishCatch))} — ${amount}!`,
 };
 
 /** Small notes under the catch, joined into one subtext line */
-const feedbackNotes = ({ newSpecies, personalBest, serverRecord }: CatchFeedback) => {
+const feedbackNotes = (
+  { newSpecies, personalBest, serverRecord }: CatchFeedback,
+  amountText: AmountText,
+) => {
   const notes: string[] = [];
 
   // A first catch of a species is trivially a record, so only beaten records are noted
   if (serverRecord?.previous) {
     const { userId, fishCatch } = serverRecord.previous;
-    notes.push(`👑 rekord serwera (poprzedni ${sizeText(fishCatch)}, ${userMention(userId)})`);
+    notes.push(`👑 rekord serwera (poprzedni ${amountText(fishCatch)}, ${userMention(userId)})`);
   } else if (personalBest) {
-    notes.push(`📈 twój rekord (poprzedni ${sizeText(personalBest.previous.fishCatch)})`);
+    notes.push(`📈 twój rekord (poprzedni ${amountText(personalBest.previous.fishCatch)})`);
   }
 
   if (newSpecies) {
@@ -81,11 +94,19 @@ const feedbackNotes = ({ newSpecies, personalBest, serverRecord }: CatchFeedback
   return notes;
 };
 
-export const formatCatchMessage = (fishCatch: FishCatch, feedback?: CatchFeedback) => {
-  const message = (CATCH_MESSAGES[fishCatch.fish.id] ?? defaultCatchMessage)(fishCatch);
+export const formatCatchMessage = (
+  userId: string,
+  fishCatch: FishCatch,
+  feedback?: CatchFeedback,
+) => {
+  const amountText = amountTextFor(userId);
+  const message = (CATCH_MESSAGES[fishCatch.fish.id] ?? defaultCatchMessage)(
+    fishCatch,
+    amountText(fishCatch),
+  );
   const line = sizeLine(fishCatch);
   const firstLine = line ? `${message} ${line}` : message;
-  const notes = feedback ? feedbackNotes(feedback) : [];
+  const notes = feedback ? feedbackNotes(feedback, amountText) : [];
   return notes.length > 0 ? `${firstLine}\n${subtext(notes.join(" · "))}` : firstLine;
 };
 
