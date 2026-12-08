@@ -76,7 +76,7 @@ export const fish = new Hashira({ name: "fish" })
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(reminderButton);
 
         const response = await itx.editReply({
-          content: formatCatchMessage(fishCatch, feedback),
+          content: formatCatchMessage(itx.user.id, fishCatch, feedback),
           components: [row],
           // The previous record holder is named, not pinged
           allowedMentions: { parse: [] },
