@@ -28,6 +28,7 @@ const SUM = "sum";
 const SHARK = "rekin";
 const GOLDFISH = "zlota-rybka";
 const BOOT = "but";
+const XMAS_CARP = "karp-wigilijny";
 
 const fishCatch = (fishId: string, roll: number) => catchFromRoll(getFishById(fishId)!, roll);
 const page = { skip: 0, take: 10 };
@@ -59,7 +60,7 @@ databaseTests("saveCatch", () => {
     const feedback = await saveCatch(db(), guildId, alice, fishCatch(SUM, 0));
 
     expect(feedback).toEqual({
-      newSpecies: { caught: 1, total: 18 },
+      newSpecies: { caught: 1, total: 15 },
       personalBest: null,
       serverRecord: { previous: null },
     });
@@ -69,7 +70,7 @@ databaseTests("saveCatch", () => {
     await saveCatch(db(), guildId, alice, fishCatch(SUM, 1));
     const feedback = await saveCatch(db(), guildId, bob, fishCatch(SUM, 2));
 
-    expect(feedback.newSpecies).toEqual({ caught: 1, total: 18 });
+    expect(feedback.newSpecies).toEqual({ caught: 1, total: 15 });
     expect(feedback.serverRecord?.previous?.userId).toBe(alice);
     expect(feedback.serverRecord?.previous?.fishCatch.roll).toBe(1);
   });
@@ -95,10 +96,18 @@ databaseTests("saveCatch", () => {
     const feedback = await saveCatch(db(), guildId, alice, fishCatch(BOOT, 0));
 
     expect(feedback).toEqual({
-      newSpecies: { caught: 1, total: 18 },
+      newSpecies: { caught: 1, total: 15 },
       personalBest: null,
       serverRecord: null,
     });
+  });
+
+  it("seasonal fish do not count towards the atlas", async () => {
+    const seasonal = await saveCatch(db(), guildId, alice, fishCatch(XMAS_CARP, 0));
+    const regular = await saveCatch(db(), guildId, alice, fishCatch(SUM, 0));
+
+    expect(seasonal.newSpecies).toBeNull();
+    expect(regular.newSpecies).toEqual({ caught: 1, total: 15 });
   });
 });
 
