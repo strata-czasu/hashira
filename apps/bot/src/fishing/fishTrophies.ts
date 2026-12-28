@@ -13,6 +13,9 @@ export const hasRecords = (fish: FishTableEntry) => fish.rarity !== "junk";
 
 export const givesRecordPoints = (fish: FishTableEntry) => hasRecords(fish) && !fish.seasonal;
 
+/** Seasonal fish are left out, so the atlas can be completed all year */
+export const countsTowardsAtlas = (fish: FishTableEntry) => !fish.seasonal;
+
 export const fishIdsWhere = (predicate: (fish: FishTableEntry) => boolean) =>
   FISH_TABLE.filter(predicate).map((fish) => fish.id);
 

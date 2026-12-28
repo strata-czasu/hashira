@@ -2,10 +2,16 @@ import { type ExtendedPrismaClient, Prisma } from "@hashira/db";
 
 import { catchFromRoll, type FishCatch } from "./fishSize";
 import { FISH_TABLE, getFishById } from "./fishTable";
-import { fishIdsWhere, givesRecordPoints, hasRecords, type TrophyCounts } from "./fishTrophies";
+import {
+  countsTowardsAtlas,
+  fishIdsWhere,
+  givesRecordPoints,
+  hasRecords,
+  type TrophyCounts,
+} from "./fishTrophies";
 
 export type CatchFeedback = {
-  /** Set on the user's first catch of this species */
+  /** Set when the user adds a species to their atlas */
   readonly newSpecies: { readonly caught: number; readonly total: number } | null;
   /** Beat the user's own best of this species, which was previous */
   readonly personalBest: { readonly previous: StoredCatch } | null;
@@ -30,6 +36,7 @@ export const saveCatch = async (
   fishCatch: FishCatch,
 ): Promise<CatchFeedback> => {
   const fishId = fishCatch.fish.id;
+  const atlasFishIds = fishIdsWhere(countsTowardsAtlas);
 
   const [userBest, serverBest, caughtSpecies] = await Promise.all([
     prisma.fishCatch.findFirst({
@@ -43,7 +50,7 @@ export const saveCatch = async (
       select: { userId: true, fishId: true, roll: true },
     }),
     prisma.fishCatch.findMany({
-      where: { guildId, userId },
+      where: { guildId, userId, fishId: { in: atlasFishIds } },
       distinct: ["fishId"],
       select: { fishId: true },
     }),
@@ -53,9 +60,10 @@ export const saveCatch = async (
     data: { guildId, userId, fishId, roll: fishCatch.roll, score: fishCatch.score },
   });
 
-  const newSpecies = userBest
-    ? null
-    : { caught: caughtSpecies.length + 1, total: FISH_TABLE.length };
+  const newSpecies =
+    !userBest && countsTowardsAtlas(fishCatch.fish)
+      ? { caught: caughtSpecies.length + 1, total: atlasFishIds.length }
+      : null;
 
   if (!hasRecords(fishCatch.fish)) {
     return { newSpecies, personalBest: null, serverRecord: null };
